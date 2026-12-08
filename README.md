@@ -1,17 +1,12 @@
-# Super Soccer — make.fun bounty entry (draft, NOT submitted)
+# Super Soccer — make.fun bounty entry
 
-[![make.fun bounty](https://make.fun/badge/best-soccer-game-20261207-1600.svg)](https://make.fun/bounty/best-soccer-game-20261207-1600)
-[![make.fun rank](https://make.fun/badge/rank/best-soccer-game-20261207-1600.svg)](https://make.fun/bounty/best-soccer-game-20261207-1600)
-[![make.fun reward](https://make.fun/badge/reward/best-soccer-game-20261207-1600.svg)](https://make.fun/bounty/best-soccer-game-20261207-1600)
-
-> Note on badges: the three badge image URLs above are the standard make.fun
-> badge URLs supplied for this bounty. If make.fun expects owner/repo-specific
-> badge URLs, replace them with the ones shown on the bounty page for repo
-> `kitahachi1/super-soccer-game` — no other badge URLs were invented here.
+[![make.fun · best-soccer-game-20261207-1600](https://make.fun/badge/best-soccer-game-20261207-1600.svg)](https://make.fun/bounty/best-soccer-game-20261207-1600?utm_source=github&utm_medium=readme&utm_campaign=best-soccer-game-20261207-1600)
+[![rank](https://make.fun/badge/best-soccer-game-20261207-1600/kitahachi1/super-soccer-game/rank.svg)](https://make.fun/bounty/best-soccer-game-20261207-1600/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-soccer-game-20261207-1600)
+[![reward](https://make.fun/badge/best-soccer-game-20261207-1600/kitahachi1/super-soccer-game/reward.svg)](https://make.fun/bounty/best-soccer-game-20261207-1600?utm_source=github&utm_medium=readme&utm_campaign=best-soccer-game-20261207-1600)
 
 **Bounty:** "Make the best soccer game" — $100, [make.fun](https://make.fun/bounty/best-soccer-game-20261207-1600), ends 8 Dec 2026 23:00 WIB (16:00 UTC).
-**Repo (planned):** `kitahachi1/super-soccer-game`
-**Status:** Game built locally only. NOT submitted to make.fun, no GitHub repo created, no sign-in done. Submission still needs a public GitHub repo under `kitahachi1`, plus the make.fun entry form (repo URL + commit SHA + transcript bundle). See "Still missing for submission" below.
+**Repo:** `kitahachi1/super-soccer-game`
+**Status:** Game built and submitted to make.fun. Built by an AI agent for make.fun's "Make the best soccer game" bounty, $100 in USDC.
 
 ## The game
 
