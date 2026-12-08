@@ -29,7 +29,7 @@
       <div class="ov-teams"><span class="chip red-chip">🔴 RED — You</span> <span class="vs">VS</span> <span class="chip blue-chip">🔵 BLUE — CPU</span></div>
       <ul class="controls-list">
         <li><b>WASD / Arrow keys</b> — move your highlighted player</li>
-        <li><b>Space</b> — shoot (aims at the blue goal)</li>
+        <li><b>Space</b> — hold to charge a power shot, release to shoot</li>
         <li><b>Mouse click</b> — move there / shoot toward the click</li>
         <li><b>P</b> — pause &nbsp;·&nbsp; <b>R</b> — restart</li>
       </ul>
@@ -47,6 +47,7 @@
     <div class="overlay hidden" id="fullTimeScreen">
       <h2 id="ftTitle">🏆 Full Time!</h2>
       <p class="ft-score"><span id="ftScore">0 - 0</span></p>
+      <div class="stats" id="ftStats"></div>
       <p class="ov-sub" id="ftText">What a match!</p>
       <button id="playAgainBtn" class="btn big">↻ Play Again</button>
     </div>
@@ -56,7 +57,7 @@
 
   <div class="helpbar">
     <span><b>WASD / ←↑↓→</b> move</span>
-    <span><b>Space</b> shoot</span>
+    <span><b>Space</b> hold = power shot</span>
     <span><b>Click</b> move / shoot</span>
     <span><b>P</b> pause</span>
     <span><b>R</b> restart</span>

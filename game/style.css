@@ -22,6 +22,13 @@ header h1 { font-size: 34px; letter-spacing: 2px; text-shadow: 0 3px 0 rgba(0,0,
 .score { font-size: 34px; font-weight: 900; font-variant-numeric: tabular-nums; }
 .score .dash { margin: 0 8px; opacity: .6; }
 .clock { font-size: 22px; font-weight: 800; background: #111; border: 1px solid #fbbf24; color: #fde68a; padding: 4px 12px; border-radius: 10px; font-variant-numeric: tabular-nums; }
+.clock.urgent { color: #fff; background: #dc2626; border-color: #fecaca; animation: urgentBlink .5s steps(2) infinite; }
+@keyframes urgentBlink { 50% { background: #7f1d1d; } }
+
+/* Full-time match stats */
+.stats { background: rgba(255,255,255,.1); border-radius: 12px; padding: 12px 18px; min-width: 340px; }
+.stat-row { display: flex; justify-content: space-between; gap: 18px; font-size: 15px; padding: 4px 0; }
+.stat-row.best { justify-content: center; color: #fde047; font-weight: 700; }
 
 .pitch-wrap { position: relative; border-radius: 16px; overflow: hidden; box-shadow: 0 12px 40px rgba(0,0,0,.55); border: 3px solid #fff3; }
 canvas { display: block; width: 100%; height: auto; background: #22a447; cursor: crosshair; }
@@ -58,6 +65,8 @@ canvas { display: block; width: 100%; height: auto; background: #22a447; cursor:
   text-shadow: 0 4px 0 #b45309, 0 8px 24px rgba(0,0,0,.6);
   animation: pop .5s ease-out; pointer-events: none;
 }
+.toast.goal { font-size: 84px; letter-spacing: 4px; animation: pop .5s ease-out, goalPulse .35s ease-in-out .5s 3; }
+@keyframes goalPulse { 50% { transform: translate(-50%,-50%) scale(1.08); } }
 @keyframes pop { from { scale: .5; opacity: 0; } to { scale: 1; opacity: 1; } }
 
 .helpbar {

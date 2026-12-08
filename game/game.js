@@ -19,6 +19,32 @@
   var keys = {};
   var mouseTarget = null; // {x,y} in canvas coords, or null
 
+  // --- New: celebrations, charge shots, kickoff, match stats ---
+  var confetti = []; // {x,y,vx,vy,color,size,rot,vr,life}
+  var kickoffT = 0; // 1 -> 0, centre-circle kickoff animation
+  var cheerT = 0; // crowd-cheer banner timer after a goal
+  var charging = false, charge = 0; // hold Space to charge a power shot
+  var aiShotAt = 0; // AI chaser shot cooldown (ms) — one counted shot per kick, not per frame
+  var stats = { shotsRed: 0, shotsBlue: 0, fastestGoal: null, fastestGoalTeam: '' };
+  var CONFETTI_COLORS = ['#facc15', '#ef4444', '#3b82f6', '#22c55e', '#f472b6', '#fff'];
+  function spawnConfetti(x, y) {
+    for (var i = 0; i < 130; i++) {
+      confetti.push({ x: x, y: y,
+        vx: (Math.random() - 0.5) * 420, vy: -Math.random() * 320 - 40,
+        color: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
+        size: 5 + Math.random() * 6, rot: Math.random() * Math.PI, vr: (Math.random() - 0.5) * 12,
+        life: 1.6 + Math.random() * 0.8 });
+    }
+  }
+  function updateConfetti(dt) {
+    for (var i = confetti.length - 1; i >= 0; i--) {
+      var c = confetti[i];
+      c.vy += 520 * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.rot += c.vr * dt; c.life -= dt;
+      if (c.life <= 0 || c.y > H + 20) confetti.splice(i, 1);
+    }
+  }
+  function recordShot(team) { if (team === 'red') stats.shotsRed++; else stats.shotsBlue++; }
+
   // ---------- Audio (WebAudio, no files) ----------
   var audioCtx = null;
   function beep(freq, dur, type, vol) {
@@ -65,9 +91,11 @@
   function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
   function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
   function $(id) { return document.getElementById(id); }
-  function showToast(text) {
-    var t = $('toast'); t.textContent = text; t.classList.remove('hidden');
-    setTimeout(function () { t.classList.add('hidden'); }, 1400);
+  function showToast(text, big) {
+    var t = $('toast'); t.textContent = text;
+    t.classList.toggle('goal', !!big);
+    t.classList.remove('hidden');
+    setTimeout(function () { t.classList.add('hidden'); t.classList.remove('goal'); }, big ? 1800 : 1400);
   }
   function fmtTime(s) {
     s = Math.max(0, Math.ceil(s));
@@ -76,7 +104,10 @@
   function updateHUD() {
     $('scoreRed').textContent = score.red;
     $('scoreBlue').textContent = score.blue;
-    $('clock').textContent = fmtTime(timeLeft);
+    var c = $('clock');
+    c.textContent = fmtTime(timeLeft);
+    // Flash red in the last 10 seconds of a live match.
+    c.classList.toggle('urgent', state === 'playing' && timeLeft <= 10 && timeLeft > 0);
   }
 
   function resetPositions(kickoffTeam) {
@@ -88,16 +119,26 @@
     var k = kickoffTeam === 'blue' ? blues[4] : reds[4];
     k.x = W / 2 + (kickoffTeam === 'blue' ? 26 : -26); k.y = H / 2 + 12;
     active = reds[4];
+    kickoffT = 1; // centre-circle kickoff animation
   }
 
   // ---------- Input ----------
   window.addEventListener('keydown', function (e) {
     keys[e.key.toLowerCase()] = true;
-    if (e.key === ' ') { e.preventDefault(); shoot(); }
+    if (e.key === ' ') {
+      e.preventDefault();
+      // Hold Space to charge a power shot; release to shoot.
+      if (state === 'playing' && !e.repeat && dist(active, ball) < 46) { charging = true; charge = 0; }
+    }
     if (e.key.toLowerCase() === 'p') togglePause();
     if (e.key.toLowerCase() === 'r') restartMatch();
   });
-  window.addEventListener('keyup', function (e) { keys[e.key.toLowerCase()] = false; });
+  window.addEventListener('keyup', function (e) {
+    keys[e.key.toLowerCase()] = false;
+    if (e.key === ' ') {
+      if (charging) { charging = false; shoot(10 + charge * 10); charge = 0; }
+    }
+  });
 
   canvas.addEventListener('click', function (e) {
     if (state !== 'playing') return;
@@ -106,18 +147,21 @@
     var y = (e.clientY - rect.top) * (H / rect.height);
     // Click near the ball while close to it = shoot toward the click.
     if (dist(active, ball) < 46) {
+      recordShot('red');
       kickBallToward(x, y, 12);
     } else {
       mouseTarget = { x: x, y: y };
     }
   });
 
-  function shoot() {
+  // Power is 10 (quick tap) up to 20 (fully charged hold).
+  function shoot(power) {
     if (state !== 'playing') return;
     if (dist(active, ball) < 46) {
+      recordShot('red');
       // Aim at the blue goal, with a little spread based on movement.
       var gy = GOAL_TOP + 40 + Math.random() * 50;
-      kickBallToward(W - 10, gy, 13);
+      kickBallToward(W - 10, gy, power || 13);
     }
   }
   function kickBallToward(tx, ty, power) {
@@ -137,6 +181,10 @@
     team.forEach(function (p) { var d = dist(p, ball); if (d < bd) { bd = d; best = p; } });
     return best;
   }
+  function redHasBall() {
+    for (var i = 0; i < reds.length; i++) if (dist(reds[i], ball) < 34) return true;
+    return false;
+  }
   function aiMove(p, team, isChaser) {
     var goalX = team === 'red' ? W : 0; // goal this team defends is opposite of attack? GK defends own goal
     var ownGoalX = team === 'red' ? 0 : W;
@@ -150,11 +198,27 @@
     if (isChaser) {
       moveToward(p, ball.x, ball.y, p.speed);
       // Chaser with the ball at their feet: shoot at the red goal.
-      if (dist(p, ball) < 26) {
+      // Cooldown so one kick counts as one shot, not one per frame.
+      if (dist(p, ball) < 26 && Date.now() - aiShotAt > 1000) {
+        aiShotAt = Date.now();
+        recordShot(team);
         var gy = GOAL_TOP + 30 + Math.random() * 70;
         var dx = (team === 'blue' ? 0 : W) - ball.x, dy = gy - ball.y, d = Math.hypot(dx, dy) || 1;
         ball.vx = dx / d * 11; ball.vy = dy / d * 11;
         beep(160, 0.08, 'square', 0.1);
+      }
+      return;
+    }
+    // Red support play: when a Red has the ball, teammates support the
+    // carrier instead of holding fixed spots — one striker makes a run
+    // toward the Blue goal, the others spread wide for a pass.
+    if (team === 'red' && redHasBall()) {
+      if (p.role === 'FW') {
+        var lane = p.num === 4 ? -70 : 70;
+        moveToward(p, W - 150, clamp(ball.y + lane, 80, 520), p.speed);
+      } else {
+        moveToward(p, clamp(ball.x - 170, 50, W - 50),
+          p.num === 2 ? 110 : H - 110, p.speed * 0.9);
       }
       return;
     }
@@ -166,6 +230,9 @@
 
   // ---------- Update ----------
   function update(dt) {
+    updateConfetti(dt);
+    if (kickoffT > 0) kickoffT = Math.max(0, kickoffT - dt / 1.1);
+    if (cheerT > 0) cheerT = Math.max(0, cheerT - dt);
     if (state === 'goal') {
       goalTimer -= dt;
       if (goalTimer <= 0) { resetPositions(lastScorer === 'red' ? 'blue' : 'red'); state = 'playing'; }
@@ -175,6 +242,9 @@
 
     timeLeft -= dt;
     if (timeLeft <= 0) { timeLeft = 0; endMatch(); return; }
+
+    // Charge a power shot while Space is held (0 -> 1 over ~0.9s).
+    if (charging) { charge = Math.min(1, charge + dt / 0.9); if (dist(active, ball) >= 46) { charging = false; charge = 0; } }
 
     // Pick the red player nearest the ball as the one you control.
     active = nearestToBall(reds);
@@ -251,9 +321,17 @@
   function onGoal(team) {
     score[team]++;
     lastScorer = team;
+    // Best moment: fastest goal of the match so far.
+    var elapsed = MATCH_LEN - timeLeft;
+    if (stats.fastestGoal === null || elapsed < stats.fastestGoal) {
+      stats.fastestGoal = elapsed; stats.fastestGoalTeam = team;
+    }
     updateHUD();
     goalSound();
-    showToast(team === 'red' ? '⚽ GOAL! RED SCORES!' : '⚽ GOAL! BLUE SCORES!');
+    showToast(team === 'red' ? '⚽ GOAL! RED SCORES!' : '⚽ GOAL! BLUE SCORES!', true);
+    // Celebration: confetti from the goal mouth + crowd cheer.
+    spawnConfetti(team === 'red' ? W - 20 : 20, 300);
+    cheerT = 1.8;
     state = 'goal'; goalTimer = 1.8;
     ball.vx = 0; ball.vy = 0;
   }
@@ -267,6 +345,15 @@
     else if (score.blue > score.red) { title.textContent = '😤 BLUE WINS'; text.textContent = 'The CPU takes it this time. Rematch?'; }
     else { title.textContent = '🤝 IT\'S A DRAW'; text.textContent = 'Dead level after 2 minutes — run it back!'; }
     $('ftScore').textContent = score.red + ' - ' + score.blue;
+    // Match stats: shots on goal per team + best moment (fastest goal).
+    var best = stats.fastestGoal === null
+      ? 'No goals scored — no best moment yet!'
+      : '⭐ Best moment: fastest goal at ' + fmtTime(stats.fastestGoal) +
+        ' by ' + (stats.fastestGoalTeam === 'red' ? 'RED' : 'BLUE') + '!';
+    $('ftStats').innerHTML =
+      '<div class="stat-row"><span>🎯 Shots on goal</span><b>RED ' + stats.shotsRed + ' — ' + stats.shotsBlue + ' BLUE</b></div>' +
+      '<div class="stat-row"><span>⚽ Goals</span><b>RED ' + score.red + ' — ' + score.blue + ' BLUE</b></div>' +
+      '<div class="stat-row best"><span>' + best + '</span></div>';
     $('fullTimeScreen').classList.remove('hidden');
   }
 
@@ -321,6 +408,26 @@
   function draw() {
     ctx.clearRect(0, 0, W, H);
     drawPitch();
+    // Centre-circle kickoff animation: expanding ring from the spot.
+    if (kickoffT > 0) {
+      ctx.save();
+      ctx.globalAlpha = kickoffT;
+      ctx.strokeStyle = '#facc15'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(W / 2, H / 2, 20 + (1 - kickoffT) * 130, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = '#facc15'; ctx.font = 'bold 22px Arial'; ctx.textAlign = 'center';
+      ctx.fillText('KICK OFF!', W / 2, H / 2 - 100);
+      ctx.restore();
+    }
+    // Crowd cheer visual after a goal.
+    if (cheerT > 0) {
+      var bounce = Math.abs(Math.sin(cheerT * 10)) * 8;
+      ctx.save();
+      ctx.font = 'bold 30px Arial'; ctx.textAlign = 'center';
+      ctx.fillText('🎉👏🎉', W / 2, 70 - bounce);
+      ctx.font = 'bold 20px Arial'; ctx.fillStyle = '#fde047';
+      ctx.fillText('CROWD GOES WILD!', W / 2, 100 - bounce);
+      ctx.restore();
+    }
     // Mouse target marker.
     if (mouseTarget && state === 'playing') {
       ctx.strokeStyle = '#facc15'; ctx.lineWidth = 2;
@@ -337,6 +444,24 @@
     ctx.fillStyle = '#111';
     ctx.beginPath(); ctx.arc(ball.x - 2, ball.y - 2, 3, 0, Math.PI * 2); ctx.fill();
     ctx.beginPath(); ctx.arc(ball.x + 4, ball.y + 3, 2, 0, Math.PI * 2); ctx.fill();
+    // Shot-power bar while Space is held (above the active player).
+    if (charging && state === 'playing') {
+      var bw = 56, bx = active.x - bw / 2, by = active.y - active.r - 22;
+      ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(bx - 2, by - 2, bw + 4, 12);
+      ctx.fillStyle = charge < 0.5 ? '#facc15' : (charge < 0.85 ? '#fb923c' : '#ef4444');
+      ctx.fillRect(bx, by, bw * charge, 8);
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.strokeRect(bx - 2, by - 2, bw + 4, 12);
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 10px Arial'; ctx.textAlign = 'center';
+      ctx.fillText('POWER', active.x, by - 5);
+    }
+    // Confetti on top of everything.
+    confetti.forEach(function (c) {
+      ctx.save();
+      ctx.translate(c.x, c.y); ctx.rotate(c.rot);
+      ctx.globalAlpha = Math.max(0, Math.min(1, c.life));
+      ctx.fillStyle = c.color; ctx.fillRect(-c.size / 2, -c.size / 4, c.size, c.size / 2);
+      ctx.restore();
+    });
   }
 
   // ---------- Flow ----------
@@ -350,6 +475,8 @@
 
   function startMatch() {
     score.red = 0; score.blue = 0; timeLeft = MATCH_LEN;
+    stats = { shotsRed: 0, shotsBlue: 0, fastestGoal: null, fastestGoalTeam: '' };
+    confetti = []; charging = false; charge = 0; cheerT = 0;
     resetPositions('red');
     updateHUD();
     $('startScreen').classList.add('hidden');
