@@ -36,7 +36,6 @@ const chmodTree = (dir: string): void => {
     else chmodSync(p, 0o644);
   }
 };
-chmodSync(out, 0o755);
 chmodSync(join(out, 'game'), 0o755);
 chmodTree(join(out, 'game'));
 if (existsSync(join(out, 'screenshots'))) { chmodSync(join(out, 'screenshots'), 0o755); chmodTree(join(out, 'screenshots')); }
