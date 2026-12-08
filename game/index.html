@@ -31,6 +31,22 @@
   <div class="pitch-wrap">
     <canvas id="game" width="960" height="600"></canvas>
 
+    <div class="hud-box" id="hudBox">
+      <div class="hud-title">📊 LIVE STATS</div>
+      <div class="hud-row"><span>Shots</span><b id="hudShots">0 – 0</b></div>
+      <div class="hud-row"><span>On target</span><b id="hudSOT">0 – 0</b></div>
+      <div class="hud-row"><span>Possession</span><b id="hudPoss">50% – 50%</b></div>
+      <div class="mom-bar"><div class="mom-fill" id="momFill"></div></div>
+      <div class="mom-label" id="momLabel">⚖️ Even momentum</div>
+    </div>
+
+    <div class="overlay hidden" id="bracketScreen">
+      <h2>🏆 TOURNAMENT BRACKET</h2>
+      <p class="ov-sub">Win all three rounds to lift the trophy. Opponents get faster every round!</p>
+      <div class="bracket" id="bracketList"></div>
+      <button id="bracketStartBtn" class="btn big gold">▶ Start Quarter-Final</button>
+    </div>
+
     <div class="overlay" id="startScreen">
       <h2>⚽ SUPER SOCCER</h2>
       <p class="ov-sub">Make the best soccer game — a fast 5v5 arcade match.</p>
@@ -46,6 +62,7 @@
         <button id="tourneyBtn" class="btn big gold">🏆 Tournament — 3 matches</button>
       </div>
       <p class="ov-sub small">Tournament: win the Quarter-Final, Semi-Final and Final to lift the trophy. Opponents get faster every round!</p>
+      <p class="ov-sub small" id="lineup"></p>
       <ul class="controls-list">
         <li><b>WASD / Arrow keys</b> — move your highlighted player</li>
         <li><b>Shift</b> — sprint (drains stamina, refills when you stop)</li>
@@ -74,6 +91,8 @@
 
     <div class="toast hidden" id="toast">GOAL!</div>
   </div>
+
+  <div class="ticker"><span class="ticker-logo">📺 SUPER SOCCER TV</span><span id="tickerText">Welcome to Super Soccer — pick a team and a mode to kick off!</span></div>
 
   <div class="helpbar">
     <span><b>WASD / ←↑↓→</b> move</span>

@@ -32,6 +32,25 @@
   // --- New: menu modes, team colours, passing, sprint, feel ---
   var playerColor = '#ef4444', playerName = 'RED';
   var oppColor = '#3b82f6', oppName = 'BLUE', oppSpeedFactor = 1;
+  // Named squads (original Indonesian names): every player has a fixed
+  // shirt number and name, shown on the shirt and under the player.
+  var RED_SQUAD = [
+    { num: 1, name: 'BUDI', role: 'GK' },
+    { num: 4, name: 'RAKA', role: 'DF' },
+    { num: 7, name: 'DIMAS', role: 'DF' },
+    { num: 9, name: 'BIMA', role: 'FW' },
+    { num: 10, name: 'ARDI', role: 'FW' }
+  ];
+  var BLUE_SQUAD = [
+    { num: 1, name: 'FAJAR', role: 'GK' },
+    { num: 3, name: 'YOGA', role: 'DF' },
+    { num: 5, name: 'RIZKY', role: 'DF' },
+    { num: 8, name: 'DANI', role: 'FW' },
+    { num: 11, name: 'PUTRA', role: 'FW' }
+  ];
+  var momentum = 0; // -100 (blue) .. +100 (red): swings toward the attacking team
+  var shotSpeedText = '', shotSpeedT = 0; // floating KM/H readout after a shot
+  var tourneyResults = ['-', '-', '-']; // per-round result for the bracket screen
   var mode = 'quick'; // 'quick' | 'tournament'
   var tourney = null; // {round:0..2, over:false}
   var advancing = false; // tournament: won a round, next click advances
@@ -64,6 +83,18 @@
   function recordShot(team) {
     if (team === 'red') stats.shotsRed++; else stats.shotsBlue++;
     stats.lastShot = { team: team, at: Date.now() };
+    momentum = clamp(momentum + (team === 'red' ? 12 : -12), -100, 100);
+  }
+  function showShotSpeed(power, teamLabel) {
+    // Shot power 10..20 maps to roughly 87..116 KM/H.
+    var kmh = Math.round(58 + power * 2.9);
+    shotSpeedText = '💥 ' + kmh + ' KM/H SHOT!';
+    shotSpeedT = 1.6;
+    setTicker('Shot at ' + kmh + ' KM/H by ' + teamLabel + '!');
+  }
+  function setTicker(msg) {
+    var t = $('tickerText');
+    if (t) t.textContent = msg;
   }
 
   // ---------- Audio (WebAudio, no files) ----------
@@ -91,15 +122,14 @@
   }
   function formation(team) {
     // 5v5: GK, 2 DF, 2 FW. Red attacks right, Blue attacks left.
-    var dir = team === 'red' ? 1 : -1;
-    var cx = team === 'red' ? 0 : W;
+    var squad = team === 'red' ? RED_SQUAD : BLUE_SQUAD;
     function X(d) { return team === 'red' ? d : W - d; }
     return [
-      makePlayer(team, 1, 'Kiper', 'GK', X(48), 300),
-      makePlayer(team, 2, 'Bek', 'DF', X(200), 170),
-      makePlayer(team, 3, 'Bek', 'DF', X(200), 430),
-      makePlayer(team, 4, 'Striker', 'FW', X(370), 230),
-      makePlayer(team, 5, 'Striker', 'FW', X(370), 370)
+      makePlayer(team, squad[0].num, squad[0].name, squad[0].role, X(48), 300),
+      makePlayer(team, squad[1].num, squad[1].name, squad[1].role, X(200), 170),
+      makePlayer(team, squad[2].num, squad[2].name, squad[2].role, X(200), 430),
+      makePlayer(team, squad[3].num, squad[3].name, squad[3].role, X(370), 230),
+      makePlayer(team, squad[4].num, squad[4].name, squad[4].role, X(370), 370)
     ];
   }
   var reds = formation('red');
@@ -135,6 +165,22 @@
     $('statPass').textContent = stats.passDoneRed + ' – ' + stats.passDoneBlue;
     $('statSOT').textContent = stats.sotRed + ' – ' + stats.sotBlue;
     $('statStam').textContent = Math.round(stamina) + '%';
+    // Live-stats HUD box (top-right of the pitch) + momentum bar.
+    var hs = $('hudShots'), ht = $('hudSOT'), hp = $('hudPoss'), mf = $('momFill'), ml = $('momLabel');
+    if (hs) {
+      hs.textContent = stats.shotsRed + ' – ' + stats.shotsBlue;
+      ht.textContent = stats.sotRed + ' – ' + stats.sotBlue;
+      hp.textContent = pr + '% – ' + (100 - pr) + '%';
+      mf.style.width = (50 + momentum / 2) + '%';
+      ml.textContent = momentum > 15 ? '🔥 ' + playerName + ' momentum!' : (momentum < -15 ? '🔥 ' + oppName + ' momentum!' : '⚖️ Even momentum');
+    }
+    // Starting-five lineup shown on the menu.
+    var ln = $('lineup');
+    if (ln) {
+      ln.textContent = 'Starting five — ' + RED_SQUAD.map(function (s) {
+        return s.num + ' ' + s.name.charAt(0) + s.name.slice(1).toLowerCase() + ' (' + s.role + ')';
+      }).join('  •  ');
+    }
     var tl = $('tourneyLabel');
     if (mode === 'tournament' && tourney) {
       tl.textContent = '🏆 ' + TOURNEY_ROUNDS[tourney.round].name + '  •  Round ' + (tourney.round + 1) + '/3';
@@ -194,6 +240,7 @@
     // Click near the ball while close to it = shoot toward the click.
     if (dist(active, ball) < 46) {
       recordShot('red');
+      showShotSpeed(12, playerName + ' ' + active.num + ' ' + active.name);
       kickBallToward(x, y, 12);
     } else {
       mouseTarget = { x: x, y: y };
@@ -205,6 +252,7 @@
     if (state !== 'playing') return;
     if (dist(active, ball) < 46) {
       recordShot('red');
+      showShotSpeed(power || 13, playerName + ' ' + active.num + ' ' + active.name);
       // Aim at the blue goal, with a little spread based on movement.
       var gy = GOAL_TOP + 40 + Math.random() * 50;
       kickBallToward(W - 10, gy, power || 13);
@@ -276,6 +324,7 @@
       if (dist(p, ball) < 26 && Date.now() - aiShotAt > 1000) {
         aiShotAt = Date.now();
         recordShot(team);
+        showShotSpeed(11, oppName + ' ' + p.num + ' ' + p.name);
         var gy = GOAL_TOP + 30 + Math.random() * 70;
         var dx = (team === 'blue' ? 0 : W) - ball.x, dy = gy - ball.y, d = Math.hypot(dx, dy) || 1;
         ball.vx = dx / d * 11; ball.vy = dy / d * 11;
@@ -288,11 +337,11 @@
     // toward the Blue goal, the others spread wide for a pass.
     if (team === 'red' && redHasBall()) {
       if (p.role === 'FW') {
-        var lane = p.num === 4 ? -70 : 70;
+        var lane = p.name === 'BIMA' ? -70 : 70;
         moveToward(p, W - 150, clamp(ball.y + lane, 80, 520), p.speed);
       } else {
         moveToward(p, clamp(ball.x - 170, 50, W - 50),
-          p.num === 2 ? 110 : H - 110, p.speed * 0.9);
+          p.name === 'RAKA' ? 110 : H - 110, p.speed * 0.9);
       }
       return;
     }
@@ -306,6 +355,10 @@
   function update(dt) {
     updateConfetti(dt);
     crowdT += dt;
+    // Momentum slowly drifts back to even; shot-speed readout fades.
+    momentum += (0 - momentum) * 0.05 * dt;
+    momentum = clamp(momentum, -100, 100);
+    if (shotSpeedT > 0) shotSpeedT = Math.max(0, shotSpeedT - dt);
     if (passLine) { passLine.t -= dt; if (passLine.t <= 0) passLine = null; }
     if (kickoffT > 0) kickoffT = Math.max(0, kickoffT - dt / 1.1);
     if (cheerT > 0) cheerT = Math.max(0, cheerT - dt);
@@ -411,6 +464,7 @@
           var goalX = p.team === 'red' ? 0 : W;
           if (Math.abs(ball.x - goalX) < 100) {
             if (stats.lastShot.team === 'red') stats.sotRed++; else stats.sotBlue++;
+            setTicker('🧤 Great save by ' + p.num + ' ' + p.name + ' (' + (p.team === 'red' ? playerName : oppName) + ')!');
             stats.lastShot = null;
           }
         }
@@ -429,6 +483,11 @@
   function onGoal(team) {
     score[team]++;
     lastScorer = team;
+    momentum = clamp(momentum + (team === 'red' ? 25 : -25), -100, 100);
+    // Who scored? The player of that team nearest the ball at the moment.
+    var scorer = nearestToBall(team === 'red' ? reds : blues);
+    setTicker('⚽ GOAL! ' + scorer.num + ' ' + scorer.name + ' scores for ' +
+      (team === 'red' ? playerName : oppName) + ' — ' + score.red + '–' + score.blue + '!');
     // A goal is always a shot on target.
     if (team === 'red') stats.sotRed++; else stats.sotBlue++;
     stats.lastShot = null;
@@ -451,6 +510,11 @@
     state = 'fulltime';
     updateHUD();
     whistle();
+    setTicker('📺 Full-time: ' + playerName + ' ' + score.red + ' – ' + score.blue + ' ' + oppName + '. What a match!');
+    // Record the result for the tournament bracket screen.
+    if (mode === 'tournament' && tourney) {
+      tourneyResults[tourney.round] = score.red > score.blue ? '✅ WON' : (score.red === score.blue ? '🤝 DRAW' : '❌ LOST');
+    }
     var title = $('ftTitle'), text = $('ftText');
     var btn = $('playAgainBtn');
     btn.textContent = '↻ Play Again';
@@ -550,6 +614,18 @@
     // Name.
     ctx.font = '10px Arial'; ctx.fillStyle = 'rgba(255,255,255,.95)';
     ctx.fillText(p.name, p.x, p.y + p.r + 9);
+    // Ball carrier: a bright "9 BIMA" label above the player with the ball.
+    if (state === 'playing' && dist(p, ball) < 34) {
+      var lbl = p.num + ' ' + p.name;
+      ctx.font = 'bold 11px Arial';
+      var lw = ctx.measureText(lbl).width + 12;
+      var lx = clamp(p.x - lw / 2, 4, W - lw - 4), ly = p.y - p.r - 24;
+      ctx.fillStyle = 'rgba(0,0,0,.7)';
+      ctx.fillRect(lx, ly, lw, 16);
+      ctx.strokeStyle = '#facc15'; ctx.lineWidth = 1.5; ctx.strokeRect(lx, ly, lw, 16);
+      ctx.fillStyle = '#fde047'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(lbl, p.x, ly + 8);
+    }
   }
 
   function draw() {
@@ -644,6 +720,15 @@
     });
     ctx.fillStyle = '#fff';
     ctx.beginPath(); ctx.arc(mx + ball.x / W * mw, my + ball.y / H * mh, 3.5, 0, Math.PI * 2); ctx.fill();
+    // Shot-speed readout (fades after ~1.6s).
+    if (shotSpeedT > 0 && state === 'playing') {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, shotSpeedT);
+      ctx.font = 'bold 22px Arial'; ctx.textAlign = 'center';
+      ctx.fillStyle = '#fde047';
+      ctx.fillText(shotSpeedText, W / 2, 130);
+      ctx.restore();
+    }
     // Confetti on top of everything.
     confetti.forEach(function (c) {
       ctx.save();
@@ -682,7 +767,9 @@
       possRed: 0, possBlue: 0, passesRed: 0, passesBlue: 0, passDoneRed: 0, passDoneBlue: 0,
       sotRed: 0, sotBlue: 0, lastShot: null, passPending: null };
     confetti = []; charging = false; charge = 0; cheerT = 0;
-    stamina = 100; sprinting = false;
+    stamina = 100; sprinting = false; momentum = 0; shotSpeedText = ''; shotSpeedT = 0;
+    setTicker('📺 Kick-off! ' + playerName + ' vs ' + oppName +
+      (mode === 'tournament' ? ' — ' + TOURNEY_ROUNDS[tourney.round].name + ' — good luck!' : ' — good luck!'));
     resetPositions('red');
     updateHUD();
     $('startScreen').classList.add('hidden');
@@ -697,6 +784,27 @@
     else if (state === 'paused') { state = 'playing'; $('pauseScreen').classList.add('hidden'); }
   }
 
+  // Tournament bracket screen (QF → SF → Final) shown before the first
+  // match and again after each round, with results filled in.
+  function renderBracket() {
+    var rows = TOURNEY_ROUNDS.map(function (r, i) {
+      var status = tourneyResults[i];
+      var you = i === (tourney ? tourney.round : 0) ? ' 👈 next' : '';
+      return '<div class="bracket-row"><span>' + (i + 1) + '. ' + r.name + '</span><span>' +
+        playerName + ' vs ' + r.oppName + '</span><b>' + status + you + '</b></div>';
+    }).join('');
+    $('bracketList').innerHTML = rows;
+    $('bracketStartBtn').textContent = tourney && tourney.round > 0
+      ? '▶ Start ' + TOURNEY_ROUNDS[tourney.round].name
+      : '▶ Start Quarter-Final';
+  }
+  function showBracket() {
+    renderBracket();
+    $('startScreen').classList.add('hidden');
+    $('fullTimeScreen').classList.add('hidden');
+    $('bracketScreen').classList.remove('hidden');
+  }
+
   // Main menu: pick a team colour, then a mode.
   var colourBtns = document.querySelectorAll('.colour-btn');
   function setTeamColour(name, color) {
@@ -708,12 +816,23 @@
     b.addEventListener('click', function () { setTeamColour(b.dataset.name, b.dataset.color); });
   });
   $('startBtn').addEventListener('click', function () { startMatch('quick'); });
-  $('tourneyBtn').addEventListener('click', function () { startMatch('tournament'); });
+  $('tourneyBtn').addEventListener('click', function () {
+    // Open the bracket first; the bracket button starts the first match.
+    mode = 'tournament';
+    tourney = { round: 0, over: false };
+    tourneyResults = ['-', '-', '-'];
+    applyRound();
+    showBracket();
+  });
+  $('bracketStartBtn').addEventListener('click', function () {
+    $('bracketScreen').classList.add('hidden');
+    startMatch('tournament');
+  });
   $('playAgainBtn').addEventListener('click', function () {
-    // Tournament: advancing moves to the next round; a finished (over)
-    // tournament restarts from the Quarter-Final.
-    if (mode === 'tournament' && advancing) { tourney.round++; advancing = false; }
-    else if (mode === 'tournament' && tourney && tourney.over) { tourney = null; }
+    // Tournament: advancing shows the updated bracket before the next round;
+    // a finished (over) tournament restarts from the Quarter-Final bracket.
+    if (mode === 'tournament' && advancing) { tourney.round++; advancing = false; applyRound(); showBracket(); return; }
+    else if (mode === 'tournament' && tourney && tourney.over) { tourney = null; tourneyResults = ['-', '-', '-']; showBracket(); return; }
     startMatch(mode);
   });
   $('resumeBtn').addEventListener('click', togglePause);
