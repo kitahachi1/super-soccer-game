@@ -24,6 +24,28 @@ header h1 { font-size: 34px; letter-spacing: 2px; text-shadow: 0 3px 0 rgba(0,0,
 .clock { font-size: 22px; font-weight: 800; background: #111; border: 1px solid #fbbf24; color: #fde68a; padding: 4px 12px; border-radius: 10px; font-variant-numeric: tabular-nums; }
 .clock.urgent { color: #fff; background: #dc2626; border-color: #fecaca; animation: urgentBlink .5s steps(2) infinite; }
 @keyframes urgentBlink { 50% { background: #7f1d1d; } }
+.tourney-label { width: 100%; font-size: 14px; font-weight: 800; color: #fde047; letter-spacing: 1px; }
+.tourney-label.hidden { display: none; }
+
+/* Live in-match stats strip (possession, passes, on-target, stamina) */
+.live-stats {
+  display: flex; gap: 22px; align-items: center; justify-content: center; flex-wrap: wrap;
+  background: rgba(0,0,0,.4); border: 1px solid rgba(255,255,255,.15);
+  border-radius: 12px; padding: 8px 16px; margin-bottom: 12px; font-size: 14px; color: #d1fae5;
+}
+.live-stats b { color: #fde047; font-variant-numeric: tabular-nums; }
+
+/* Main-menu mode + team-colour pickers */
+.menu-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: center; }
+.menu-label { font-weight: 800; font-size: 15px; }
+.colour-btn {
+  background: var(--c); color: #fff; border: 3px solid transparent; border-radius: 20px;
+  padding: 8px 16px; font-size: 15px; font-weight: 800; cursor: pointer;
+  text-shadow: 0 1px 2px rgba(0,0,0,.5);
+}
+.colour-btn.selected { border-color: #fff; box-shadow: 0 0 0 3px #facc15; }
+.btn.gold { background: #f59e0b; box-shadow: 0 4px 0 #92400e; }
+.ov-sub.small { font-size: 13px; color: #fde68a; }
 
 /* Full-time match stats */
 .stats { background: rgba(255,255,255,.1); border-radius: 12px; padding: 12px 18px; min-width: 340px; }

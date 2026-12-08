@@ -14,10 +14,18 @@
   </header>
 
   <div class="scoreboard">
-    <div class="team red"><span class="dot"></span> RED <span class="team-sub">You</span></div>
+    <div class="team red"><span class="dot"></span> <span id="teamLabelYou">RED</span> <span class="team-sub">You</span></div>
     <div class="score"><span id="scoreRed">0</span><span class="dash">-</span><span id="scoreBlue">0</span></div>
-    <div class="team blue">BLUE <span class="team-sub">CPU</span><span class="dot"></span></div>
+    <div class="team blue"><span id="teamLabelOpp">BLUE</span> <span class="team-sub">CPU</span><span class="dot"></span></div>
     <div class="clock" id="clock">02:00</div>
+    <div class="tourney-label hidden" id="tourneyLabel"></div>
+  </div>
+
+  <div class="live-stats">
+    <span>⚽ Possession <b id="statPoss">50% – 50%</b></span>
+    <span>🔄 Passes <b id="statPass">0 – 0</b></span>
+    <span>🎯 On target <b id="statSOT">0 – 0</b></span>
+    <span>⚡ Stamina <b id="statStam">100%</b></span>
   </div>
 
   <div class="pitch-wrap">
@@ -26,15 +34,27 @@
     <div class="overlay" id="startScreen">
       <h2>⚽ SUPER SOCCER</h2>
       <p class="ov-sub">Make the best soccer game — a fast 5v5 arcade match.</p>
-      <div class="ov-teams"><span class="chip red-chip">🔴 RED — You</span> <span class="vs">VS</span> <span class="chip blue-chip">🔵 BLUE — CPU</span></div>
+      <div class="menu-row">
+        <span class="menu-label">Your team:</span>
+        <button class="colour-btn selected" data-name="RED" data-color="#ef4444" style="--c:#ef4444">🔴 Red</button>
+        <button class="colour-btn" data-name="YELLOW" data-color="#eab308" style="--c:#eab308">🟡 Yellow</button>
+        <button class="colour-btn" data-name="GREEN" data-color="#22c55e" style="--c:#22c55e">🟢 Green</button>
+      </div>
+      <div class="menu-row">
+        <span class="menu-label">Mode:</span>
+        <button id="startBtn" class="btn big">▶ Quick Match (2:00)</button>
+        <button id="tourneyBtn" class="btn big gold">🏆 Tournament — 3 matches</button>
+      </div>
+      <p class="ov-sub small">Tournament: win the Quarter-Final, Semi-Final and Final to lift the trophy. Opponents get faster every round!</p>
       <ul class="controls-list">
         <li><b>WASD / Arrow keys</b> — move your highlighted player</li>
+        <li><b>Shift</b> — sprint (drains stamina, refills when you stop)</li>
         <li><b>Space</b> — hold to charge a power shot, release to shoot</li>
+        <li><b>X / Right-click</b> — pass to a teammate in the direction you move</li>
         <li><b>Mouse click</b> — move there / shoot toward the click</li>
         <li><b>P</b> — pause &nbsp;·&nbsp; <b>R</b> — restart</li>
       </ul>
-      <p class="ov-note">Your active player is circled in yellow and switches to whoever is nearest the ball. Score more than Blue in 2 minutes!</p>
-      <button id="startBtn" class="btn big">▶ Kick Off</button>
+      <p class="ov-note">Your active player is circled in yellow and switches to whoever is nearest the ball. Score more than the CPU in 2 minutes!</p>
     </div>
 
     <div class="overlay hidden" id="pauseScreen">
@@ -57,6 +77,8 @@
 
   <div class="helpbar">
     <span><b>WASD / ←↑↓→</b> move</span>
+    <span><b>Shift</b> sprint</span>
+    <span><b>X</b> pass</span>
     <span><b>Space</b> hold = power shot</span>
     <span><b>Click</b> move / shoot</span>
     <span><b>P</b> pause</span>
