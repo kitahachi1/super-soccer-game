@@ -1,0 +1,382 @@
+/* Super Soccer — original 5v5 arcade soccer game.
+   No external assets. Canvas only, WebAudio beeps for kick/goal/whistle. */
+(function () {
+  'use strict';
+
+  var W = 960, H = 600;
+  var canvas = document.getElementById('game');
+  var ctx = canvas.getContext('2d');
+
+  var MATCH_LEN = 120; // seconds
+  var GOAL_TOP = 235, GOAL_BOT = 365; // goal mouth y-range
+  var GOAL_DEPTH = 26;
+
+  var state = 'start'; // start | playing | paused | goal | fulltime
+  var timeLeft = MATCH_LEN;
+  var score = { red: 0, blue: 0 };
+  var lastTime = 0, goalTimer = 0, lastScorer = '';
+  var soundOn = true;
+  var keys = {};
+  var mouseTarget = null; // {x,y} in canvas coords, or null
+
+  // ---------- Audio (WebAudio, no files) ----------
+  var audioCtx = null;
+  function beep(freq, dur, type, vol) {
+    if (!soundOn) return;
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = type || 'sine'; o.frequency.value = freq;
+      g.gain.setValueAtTime(vol || 0.15, audioCtx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(); o.stop(audioCtx.currentTime + dur);
+    } catch (e) { /* audio unavailable — game still works */ }
+  }
+  function whistle() { beep(2200, 0.18, 'square', 0.08); setTimeout(function(){ beep(2200, 0.3, 'square', 0.08); }, 200); }
+  function goalSound() { [523, 659, 784, 1046].forEach(function(f, i){ setTimeout(function(){ beep(f, 0.22, 'triangle', 0.18); }, i * 110); }); }
+
+  // ---------- Teams ----------
+  function makePlayer(team, num, name, role, hx, hy) {
+    return { team: team, num: num, name: name, role: role,
+      x: hx, y: hy, homeX: hx, homeY: hy, vx: 0, vy: 0, r: 16, speed: team === 'red' ? 3.1 : 2.85 };
+  }
+  function formation(team) {
+    // 5v5: GK, 2 DF, 2 FW. Red attacks right, Blue attacks left.
+    var dir = team === 'red' ? 1 : -1;
+    var cx = team === 'red' ? 0 : W;
+    function X(d) { return team === 'red' ? d : W - d; }
+    return [
+      makePlayer(team, 1, 'Kiper', 'GK', X(48), 300),
+      makePlayer(team, 2, 'Bek', 'DF', X(200), 170),
+      makePlayer(team, 3, 'Bek', 'DF', X(200), 430),
+      makePlayer(team, 4, 'Striker', 'FW', X(370), 230),
+      makePlayer(team, 5, 'Striker', 'FW', X(370), 370)
+    ];
+  }
+  var reds = formation('red');
+  var blues = formation('blue');
+  var allPlayers = reds.concat(blues);
+  var active = reds[4]; // player you control (nearest to ball, re-picked each frame)
+
+  var ball = { x: W / 2, y: H / 2, vx: 0, vy: 0, r: 9 };
+
+  // ---------- Helpers ----------
+  function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
+  function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+  function $(id) { return document.getElementById(id); }
+  function showToast(text) {
+    var t = $('toast'); t.textContent = text; t.classList.remove('hidden');
+    setTimeout(function () { t.classList.add('hidden'); }, 1400);
+  }
+  function fmtTime(s) {
+    s = Math.max(0, Math.ceil(s));
+    return '0' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  }
+  function updateHUD() {
+    $('scoreRed').textContent = score.red;
+    $('scoreBlue').textContent = score.blue;
+    $('clock').textContent = fmtTime(timeLeft);
+  }
+
+  function resetPositions(kickoffTeam) {
+    reds = formation('red'); blues = formation('blue');
+    allPlayers = reds.concat(blues);
+    ball.x = W / 2; ball.y = H / 2; ball.vx = 0; ball.vy = 0;
+    mouseTarget = null;
+    // Give the kickoff team a striker next to the ball.
+    var k = kickoffTeam === 'blue' ? blues[4] : reds[4];
+    k.x = W / 2 + (kickoffTeam === 'blue' ? 26 : -26); k.y = H / 2 + 12;
+    active = reds[4];
+  }
+
+  // ---------- Input ----------
+  window.addEventListener('keydown', function (e) {
+    keys[e.key.toLowerCase()] = true;
+    if (e.key === ' ') { e.preventDefault(); shoot(); }
+    if (e.key.toLowerCase() === 'p') togglePause();
+    if (e.key.toLowerCase() === 'r') restartMatch();
+  });
+  window.addEventListener('keyup', function (e) { keys[e.key.toLowerCase()] = false; });
+
+  canvas.addEventListener('click', function (e) {
+    if (state !== 'playing') return;
+    var rect = canvas.getBoundingClientRect();
+    var x = (e.clientX - rect.left) * (W / rect.width);
+    var y = (e.clientY - rect.top) * (H / rect.height);
+    // Click near the ball while close to it = shoot toward the click.
+    if (dist(active, ball) < 46) {
+      kickBallToward(x, y, 12);
+    } else {
+      mouseTarget = { x: x, y: y };
+    }
+  });
+
+  function shoot() {
+    if (state !== 'playing') return;
+    if (dist(active, ball) < 46) {
+      // Aim at the blue goal, with a little spread based on movement.
+      var gy = GOAL_TOP + 40 + Math.random() * 50;
+      kickBallToward(W - 10, gy, 13);
+    }
+  }
+  function kickBallToward(tx, ty, power) {
+    var dx = tx - ball.x, dy = ty - ball.y, d = Math.hypot(dx, dy) || 1;
+    ball.vx = dx / d * power; ball.vy = dy / d * power;
+    beep(180, 0.08, 'square', 0.12);
+  }
+
+  // ---------- AI ----------
+  function moveToward(p, tx, ty, speed) {
+    var dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy);
+    if (d < 4) { p.vx *= 0.8; p.vy *= 0.8; return; }
+    p.vx = dx / d * speed; p.vy = dy / d * speed;
+  }
+  function nearestToBall(team) {
+    var best = null, bd = 1e9;
+    team.forEach(function (p) { var d = dist(p, ball); if (d < bd) { bd = d; best = p; } });
+    return best;
+  }
+  function aiMove(p, team, isChaser) {
+    var goalX = team === 'red' ? W : 0; // goal this team defends is opposite of attack? GK defends own goal
+    var ownGoalX = team === 'red' ? 0 : W;
+    if (p.role === 'GK') {
+      // Stay on goal line, track the ball's y.
+      moveToward(p, ownGoalX + (team === 'red' ? 34 : -34), clamp(ball.y, GOAL_TOP + 10, GOAL_BOT - 10), 3.4);
+      // Rush out a little if the ball is very close.
+      if (Math.abs(ball.x - ownGoalX) < 130 && Math.abs(ball.y - 300) < 120) moveToward(p, ball.x, ball.y, 3.6);
+      return;
+    }
+    if (isChaser) {
+      moveToward(p, ball.x, ball.y, p.speed);
+      // Chaser with the ball at their feet: shoot at the red goal.
+      if (dist(p, ball) < 26) {
+        var gy = GOAL_TOP + 30 + Math.random() * 70;
+        var dx = (team === 'blue' ? 0 : W) - ball.x, dy = gy - ball.y, d = Math.hypot(dx, dy) || 1;
+        ball.vx = dx / d * 11; ball.vy = dy / d * 11;
+        beep(160, 0.08, 'square', 0.1);
+      }
+      return;
+    }
+    // Support: hold a shifted home position, drifting toward the ball a bit.
+    var tx = p.homeX + (ball.x - W / 2) * 0.28;
+    var ty = p.homeY + (ball.y - H / 2) * 0.35;
+    moveToward(p, clamp(tx, 40, W - 40), clamp(ty, 40, H - 40), p.speed * 0.85);
+  }
+
+  // ---------- Update ----------
+  function update(dt) {
+    if (state === 'goal') {
+      goalTimer -= dt;
+      if (goalTimer <= 0) { resetPositions(lastScorer === 'red' ? 'blue' : 'red'); state = 'playing'; }
+      return;
+    }
+    if (state !== 'playing') return;
+
+    timeLeft -= dt;
+    if (timeLeft <= 0) { timeLeft = 0; endMatch(); return; }
+
+    // Pick the red player nearest the ball as the one you control.
+    active = nearestToBall(reds);
+
+    // --- Your player: keyboard, else mouse target ---
+    var ax = 0, ay = 0;
+    if (keys['w'] || keys['arrowup']) ay -= 1;
+    if (keys['s'] || keys['arrowdown']) ay += 1;
+    if (keys['a'] || keys['arrowleft']) ax -= 1;
+    if (keys['d'] || keys['arrowright']) ax += 1;
+    if (ax || ay) {
+      var n = Math.hypot(ax, ay);
+      active.vx = ax / n * active.speed; active.vy = ay / n * active.speed;
+      mouseTarget = null;
+    } else if (mouseTarget) {
+      moveToward(active, mouseTarget.x, mouseTarget.y, active.speed);
+      if (dist(active, mouseTarget) < 8) mouseTarget = null;
+    } else { active.vx *= 0.82; active.vy *= 0.82; }
+
+    // --- AI: red teammates + all blue ---
+    var blueChaser = nearestToBall(blues);
+    blues.forEach(function (p) { aiMove(p, 'blue', p === blueChaser); });
+    reds.forEach(function (p) { if (p !== active) aiMove(p, 'red', false); });
+
+    // --- Move players, keep on pitch, separate them ---
+    allPlayers.forEach(function (p) {
+      p.x = clamp(p.x + p.vx, 24, W - 24);
+      p.y = clamp(p.y + p.vy, 24, H - 24);
+    });
+    for (var i = 0; i < allPlayers.length; i++) {
+      for (var j = i + 1; j < allPlayers.length; j++) {
+        var a = allPlayers[i], b = allPlayers[j];
+        var dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy), min = a.r + b.r - 4;
+        if (d > 0 && d < min) {
+          var push = (min - d) / 2, nx = dx / d, ny = dy / d;
+          a.x -= nx * push; a.y -= ny * push; b.x += nx * push; b.y += ny * push;
+        }
+      }
+    }
+
+    // --- Ball physics ---
+    ball.x += ball.vx; ball.y += ball.vy;
+    ball.vx *= 0.985; ball.vy *= 0.985;
+    if (Math.abs(ball.vx) < 0.05) ball.vx = 0;
+    if (Math.abs(ball.vy) < 0.05) ball.vy = 0;
+
+    // Top / bottom walls bounce.
+    if (ball.y < ball.r + 14) { ball.y = ball.r + 14; ball.vy = Math.abs(ball.vy) * 0.7; }
+    if (ball.y > H - ball.r - 14) { ball.y = H - ball.r - 14; ball.vy = -Math.abs(ball.vy) * 0.7; }
+
+    // Goal detection (ball fully past the line inside the mouth).
+    if (ball.x < 14 && ball.y > GOAL_TOP && ball.y < GOAL_BOT) { onGoal('blue'); return; }
+    if (ball.x > W - 14 && ball.y > GOAL_TOP && ball.y < GOAL_BOT) { onGoal('red'); return; }
+    // Side walls bounce (outside the goal mouth).
+    if (ball.x < ball.r + 14) { ball.x = ball.r + 14; ball.vx = Math.abs(ball.vx) * 0.7; }
+    if (ball.x > W - ball.r - 14) { ball.x = W - ball.r - 14; ball.vx = -Math.abs(ball.vx) * 0.7; }
+
+    // Player-ball collision: dribble / push.
+    allPlayers.forEach(function (p) {
+      var d = dist(p, ball), min = p.r + ball.r;
+      if (d < min && d > 0) {
+        var nx = (ball.x - p.x) / d, ny = (ball.y - p.y) / d;
+        ball.x = p.x + nx * min; ball.y = p.y + ny * min;
+        var push = Math.hypot(p.vx, p.vy) * 1.15 + 1.2;
+        ball.vx += nx * push; ball.vy += ny * push;
+        var sp = Math.hypot(ball.vx, ball.vy);
+        if (sp > 14) { ball.vx = ball.vx / sp * 14; ball.vy = ball.vy / sp * 14; }
+      }
+    });
+
+    updateHUD();
+  }
+
+  function onGoal(team) {
+    score[team]++;
+    lastScorer = team;
+    updateHUD();
+    goalSound();
+    showToast(team === 'red' ? '⚽ GOAL! RED SCORES!' : '⚽ GOAL! BLUE SCORES!');
+    state = 'goal'; goalTimer = 1.8;
+    ball.vx = 0; ball.vy = 0;
+  }
+
+  function endMatch() {
+    state = 'fulltime';
+    updateHUD();
+    whistle();
+    var title = $('ftTitle'), text = $('ftText');
+    if (score.red > score.blue) { title.textContent = '🏆 RED WINS!'; text.textContent = 'You beat the CPU — champions!'; }
+    else if (score.blue > score.red) { title.textContent = '😤 BLUE WINS'; text.textContent = 'The CPU takes it this time. Rematch?'; }
+    else { title.textContent = '🤝 IT\'S A DRAW'; text.textContent = 'Dead level after 2 minutes — run it back!'; }
+    $('ftScore').textContent = score.red + ' - ' + score.blue;
+    $('fullTimeScreen').classList.remove('hidden');
+  }
+
+  // ---------- Draw ----------
+  function drawPitch() {
+    // Mow stripes.
+    for (var i = 0; i < 10; i++) {
+      ctx.fillStyle = i % 2 ? '#1f9d43' : '#24b24d';
+      ctx.fillRect(i * 96, 0, 96, H);
+    }
+    ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 3;
+    ctx.strokeRect(14, 14, W - 28, H - 28);
+    ctx.beginPath(); ctx.moveTo(W / 2, 14); ctx.lineTo(W / 2, H - 14); ctx.stroke();
+    ctx.beginPath(); ctx.arc(W / 2, H / 2, 80, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(W / 2, H / 2, 5, 0, Math.PI * 2); ctx.fill();
+    // Penalty boxes.
+    ctx.strokeRect(14, 150, 130, 300); ctx.strokeRect(W - 144, 150, 130, 300);
+    ctx.strokeRect(14, 235, 52, 130); ctx.strokeRect(W - 66, 235, 52, 130);
+    // Penalty spots.
+    ctx.beginPath(); ctx.arc(104, 300, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(W - 104, 300, 4, 0, Math.PI * 2); ctx.fill();
+    // Goals (nets).
+    ctx.fillStyle = 'rgba(255,255,255,.9)';
+    ctx.fillRect(0, GOAL_TOP, 14, GOAL_BOT - GOAL_TOP);
+    ctx.fillRect(W - 14, GOAL_TOP, 14, GOAL_BOT - GOAL_TOP);
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 3;
+    ctx.strokeRect(0, GOAL_TOP, 14, GOAL_BOT - GOAL_TOP);
+    ctx.strokeRect(W - 14, GOAL_TOP, 14, GOAL_BOT - GOAL_TOP);
+  }
+
+  function drawPlayer(p) {
+    // Shadow.
+    ctx.fillStyle = 'rgba(0,0,0,.25)';
+    ctx.beginPath(); ctx.ellipse(p.x + 2, p.y + 4, p.r, p.r * 0.55, 0, 0, Math.PI * 2); ctx.fill();
+    // Active-player ring.
+    if (p === active && state === 'playing') {
+      ctx.strokeStyle = '#facc15'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.r + 6, 0, Math.PI * 2); ctx.stroke();
+    }
+    // Body.
+    ctx.fillStyle = p.team === 'red' ? '#ef4444' : '#3b82f6';
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5; ctx.stroke();
+    // Number.
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 13px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(String(p.num), p.x, p.y);
+    // Name.
+    ctx.font = '10px Arial'; ctx.fillStyle = 'rgba(255,255,255,.95)';
+    ctx.fillText(p.name, p.x, p.y + p.r + 9);
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    drawPitch();
+    // Mouse target marker.
+    if (mouseTarget && state === 'playing') {
+      ctx.strokeStyle = '#facc15'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(mouseTarget.x, mouseTarget.y, 10, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(mouseTarget.x - 14, mouseTarget.y); ctx.lineTo(mouseTarget.x + 14, mouseTarget.y); ctx.stroke();
+    }
+    allPlayers.forEach(drawPlayer);
+    // Ball shadow + ball.
+    ctx.fillStyle = 'rgba(0,0,0,.3)';
+    ctx.beginPath(); ctx.ellipse(ball.x + 2, ball.y + 4, 10, 6, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#111'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.fillStyle = '#111';
+    ctx.beginPath(); ctx.arc(ball.x - 2, ball.y - 2, 3, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(ball.x + 4, ball.y + 3, 2, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // ---------- Flow ----------
+  function loop(ts) {
+    var dt = Math.min(0.05, (ts - lastTime) / 1000 || 0);
+    lastTime = ts;
+    update(dt);
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  function startMatch() {
+    score.red = 0; score.blue = 0; timeLeft = MATCH_LEN;
+    resetPositions('red');
+    updateHUD();
+    $('startScreen').classList.add('hidden');
+    $('pauseScreen').classList.add('hidden');
+    $('fullTimeScreen').classList.add('hidden');
+    state = 'playing';
+    whistle();
+  }
+  function restartMatch() { startMatch(); }
+  function togglePause() {
+    if (state === 'playing') { state = 'paused'; $('pauseScreen').classList.remove('hidden'); }
+    else if (state === 'paused') { state = 'playing'; $('pauseScreen').classList.add('hidden'); }
+  }
+
+  $('startBtn').addEventListener('click', startMatch);
+  $('playAgainBtn').addEventListener('click', startMatch);
+  $('resumeBtn').addEventListener('click', togglePause);
+  $('pauseBtn').addEventListener('click', togglePause);
+  $('restartBtn').addEventListener('click', restartMatch);
+  $('restartBtn2').addEventListener('click', restartMatch);
+  $('soundBtn').addEventListener('click', function () {
+    soundOn = !soundOn;
+    this.textContent = soundOn ? '🔊 Sound: On' : '🔇 Sound: Off';
+  });
+
+  updateHUD();
+  resetPositions('red');
+  state = 'start';
+  requestAnimationFrame(loop);
+})();

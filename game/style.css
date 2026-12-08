@@ -1,0 +1,71 @@
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+  background: #0b2e1a;
+  background: radial-gradient(circle at 50% 0%, #14532d 0%, #0b2e1a 60%, #071f11 100%);
+  color: #fff; min-height: 100vh; padding: 18px 12px 30px;
+}
+.wrap { max-width: 1000px; margin: 0 auto; text-align: center; }
+header h1 { font-size: 34px; letter-spacing: 2px; text-shadow: 0 3px 0 rgba(0,0,0,.35); }
+.tagline { color: #bbf7d0; margin: 4px 0 14px; font-size: 14px; }
+
+.scoreboard {
+  display: flex; align-items: center; justify-content: center; gap: 22px;
+  background: rgba(0,0,0,.45); border: 1px solid rgba(255,255,255,.18);
+  border-radius: 14px; padding: 10px 18px; margin-bottom: 12px; flex-wrap: wrap;
+}
+.team { font-weight: 800; font-size: 20px; letter-spacing: 1px; display: flex; align-items: center; gap: 8px; }
+.team-sub { font-size: 11px; font-weight: 600; opacity: .75; background: rgba(255,255,255,.15); padding: 2px 7px; border-radius: 20px; }
+.team.red { color: #fca5a5; } .team.blue { color: #93c5fd; }
+.dot { width: 14px; height: 14px; border-radius: 50%; display: inline-block; border: 2px solid #fff; }
+.red .dot { background: #ef4444; } .blue .dot { background: #3b82f6; }
+.score { font-size: 34px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.score .dash { margin: 0 8px; opacity: .6; }
+.clock { font-size: 22px; font-weight: 800; background: #111; border: 1px solid #fbbf24; color: #fde68a; padding: 4px 12px; border-radius: 10px; font-variant-numeric: tabular-nums; }
+
+.pitch-wrap { position: relative; border-radius: 16px; overflow: hidden; box-shadow: 0 12px 40px rgba(0,0,0,.55); border: 3px solid #fff3; }
+canvas { display: block; width: 100%; height: auto; background: #22a447; cursor: crosshair; }
+
+.overlay {
+  position: absolute; inset: 0; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 14px;
+  background: rgba(2, 30, 12, .82); backdrop-filter: blur(2px); padding: 20px;
+}
+.overlay.hidden, .toast.hidden { display: none; }
+.overlay h2 { font-size: 42px; text-shadow: 0 3px 0 rgba(0,0,0,.4); }
+.ov-sub { color: #d1fae5; max-width: 520px; }
+.ov-teams { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: center; }
+.chip { padding: 7px 14px; border-radius: 20px; font-weight: 700; font-size: 14px; }
+.red-chip { background: #ef4444; } .blue-chip { background: #2563eb; } .vs { font-weight: 900; opacity: .8; }
+.controls-list { list-style: none; text-align: left; background: rgba(255,255,255,.1); border-radius: 12px; padding: 14px 20px; line-height: 1.9; font-size: 15px; }
+.ov-note { font-size: 14px; color: #fef08a; max-width: 540px; }
+.ft-score { font-size: 52px; font-weight: 900; }
+
+.btn {
+  background: #facc15; color: #111; border: none; border-radius: 12px;
+  padding: 12px 26px; font-size: 16px; font-weight: 800; cursor: pointer;
+  box-shadow: 0 4px 0 #a16207; transition: transform .08s, box-shadow .08s;
+}
+.btn:hover { transform: translateY(-1px); }
+.btn:active { transform: translateY(3px); box-shadow: 0 1px 0 #a16207; }
+.btn.big { font-size: 20px; padding: 14px 36px; }
+.btn.ghost { background: transparent; color: #fff; border: 2px solid #fff8; box-shadow: none; }
+.btn.small { padding: 7px 13px; font-size: 13px; box-shadow: 0 3px 0 rgba(0,0,0,.4); }
+
+.toast {
+  position: absolute; top: 38%; left: 50%; transform: translate(-50%,-50%);
+  font-size: 64px; font-weight: 900; color: #fde047; letter-spacing: 3px;
+  text-shadow: 0 4px 0 #b45309, 0 8px 24px rgba(0,0,0,.6);
+  animation: pop .5s ease-out; pointer-events: none;
+}
+@keyframes pop { from { scale: .5; opacity: 0; } to { scale: 1; opacity: 1; } }
+
+.helpbar {
+  display: flex; gap: 16px; align-items: center; justify-content: center; flex-wrap: wrap;
+  margin-top: 14px; font-size: 13px; color: #d1fae5;
+}
+.foot { margin-top: 10px; font-size: 12px; color: #86efac; opacity: .8; }
+@media (max-width: 640px) {
+  header h1 { font-size: 26px; } .overlay h2 { font-size: 30px; }
+  .toast { font-size: 42px; } .score { font-size: 26px; }
+}

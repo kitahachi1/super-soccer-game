@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Super Soccer — Make the Best Soccer Game</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>⚽ SUPER SOCCER</h1>
+    <p class="tagline">Red vs Blue &middot; 5v5 &middot; 2-minute match &middot; First to glory</p>
+  </header>
+
+  <div class="scoreboard">
+    <div class="team red"><span class="dot"></span> RED <span class="team-sub">You</span></div>
+    <div class="score"><span id="scoreRed">0</span><span class="dash">-</span><span id="scoreBlue">0</span></div>
+    <div class="team blue">BLUE <span class="team-sub">CPU</span><span class="dot"></span></div>
+    <div class="clock" id="clock">02:00</div>
+  </div>
+
+  <div class="pitch-wrap">
+    <canvas id="game" width="960" height="600"></canvas>
+
+    <div class="overlay" id="startScreen">
+      <h2>⚽ SUPER SOCCER</h2>
+      <p class="ov-sub">Make the best soccer game — a fast 5v5 arcade match.</p>
+      <div class="ov-teams"><span class="chip red-chip">🔴 RED — You</span> <span class="vs">VS</span> <span class="chip blue-chip">🔵 BLUE — CPU</span></div>
+      <ul class="controls-list">
+        <li><b>WASD / Arrow keys</b> — move your highlighted player</li>
+        <li><b>Space</b> — shoot (aims at the blue goal)</li>
+        <li><b>Mouse click</b> — move there / shoot toward the click</li>
+        <li><b>P</b> — pause &nbsp;·&nbsp; <b>R</b> — restart</li>
+      </ul>
+      <p class="ov-note">Your active player is circled in yellow and switches to whoever is nearest the ball. Score more than Blue in 2 minutes!</p>
+      <button id="startBtn" class="btn big">▶ Kick Off</button>
+    </div>
+
+    <div class="overlay hidden" id="pauseScreen">
+      <h2>⏸ Paused</h2>
+      <p class="ov-sub">Take a breather — the clock is stopped.</p>
+      <button id="resumeBtn" class="btn big">▶ Resume</button>
+      <button id="restartBtn2" class="btn ghost">↻ Restart match</button>
+    </div>
+
+    <div class="overlay hidden" id="fullTimeScreen">
+      <h2 id="ftTitle">🏆 Full Time!</h2>
+      <p class="ft-score"><span id="ftScore">0 - 0</span></p>
+      <p class="ov-sub" id="ftText">What a match!</p>
+      <button id="playAgainBtn" class="btn big">↻ Play Again</button>
+    </div>
+
+    <div class="toast hidden" id="toast">GOAL!</div>
+  </div>
+
+  <div class="helpbar">
+    <span><b>WASD / ←↑↓→</b> move</span>
+    <span><b>Space</b> shoot</span>
+    <span><b>Click</b> move / shoot</span>
+    <span><b>P</b> pause</span>
+    <span><b>R</b> restart</span>
+    <button id="pauseBtn" class="btn small">⏸ Pause</button>
+    <button id="restartBtn" class="btn small ghost">↻ Restart</button>
+    <button id="soundBtn" class="btn small ghost">🔊 Sound: On</button>
+  </div>
+  <p class="foot">Original game built for the make.fun “Make the best soccer game” bounty. Runs fully offline — no network, no external assets.</p>
+</div>
+<script src="game.js"></script>
+</body>
+</html>
