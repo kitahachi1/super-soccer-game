@@ -595,31 +595,75 @@
     }
   }
 
+  // Humanoid player: skin-tone head with hair, team-colour shirt with the
+  // shirt number on it, and two legs that swing while the player runs.
+  // (Collision radius p.r is unchanged — only the drawing changed.)
+  function roundRectPath(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+  function gkShirtColor(team) {
+    // Goalkeepers wear a distinct shirt so they stand out: bright yellow,
+    // unless the player's own team already chose yellow — then bright green.
+    if (team === 'red') return playerColor === '#eab308' ? '#22c55e' : '#facc15';
+    return '#facc15';
+  }
   function drawPlayer(p) {
-    // Shadow.
+    var shirtColor = p.role === 'GK' ? gkShirtColor(p.team)
+      : (p.team === 'red' ? playerColor : oppColor);
+    // Ground shadow under the feet.
     ctx.fillStyle = 'rgba(0,0,0,.25)';
-    ctx.beginPath(); ctx.ellipse(p.x + 2, p.y + 4, p.r, p.r * 0.55, 0, 0, Math.PI * 2); ctx.fill();
-    // Active-player ring.
+    ctx.beginPath(); ctx.ellipse(p.x + 2, p.y + 23, 15, 5, 0, 0, Math.PI * 2); ctx.fill();
+    // Active-player ring (encloses the whole figure).
     if (p === active && state === 'playing') {
       ctx.strokeStyle = '#facc15'; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.arc(p.x, p.y, p.r + 6, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(p.x, p.y - 1, 24, 0, Math.PI * 2); ctx.stroke();
     }
-    // Body (player team colour is chosen on the menu; opponents vary by round).
-    ctx.fillStyle = p.team === 'red' ? playerColor : oppColor;
-    ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5; ctx.stroke();
-    // Number.
-    ctx.fillStyle = '#fff'; ctx.font = 'bold 13px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    // Legs: two short dark legs, swinging alternately while running.
+    var moving = Math.hypot(p.vx, p.vy) > 0.5;
+    var swing = moving ? Math.sin(crowdT * 12 + p.num * 1.3) * 4 : 0;
+    ctx.strokeStyle = '#1f2937'; ctx.lineWidth = 4.5; ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(p.x - 5, p.y + 8); ctx.lineTo(p.x - 5 + swing, p.y + 21);
+    ctx.moveTo(p.x + 5, p.y + 8); ctx.lineTo(p.x + 5 - swing, p.y + 21);
+    ctx.stroke();
+    // Shirt: rounded rectangle in the team colour, white outline.
+    roundRectPath(p.x - 13, p.y - 9, 26, 18, 5);
+    ctx.fillStyle = shirtColor; ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+    // Arms: short sleeves at the sides of the shirt.
+    ctx.strokeStyle = shirtColor; ctx.lineWidth = 5; ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(p.x - 13, p.y - 5); ctx.lineTo(p.x - 17, p.y + 3);
+    ctx.moveTo(p.x + 13, p.y - 5); ctx.lineTo(p.x + 17, p.y + 3);
+    ctx.stroke();
+    // Shirt number, clearly readable.
+    ctx.fillStyle = p.role === 'GK' ? '#111827' : '#fff';
+    ctx.font = 'bold 12px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(String(p.num), p.x, p.y);
-    // Name.
-    ctx.font = '10px Arial'; ctx.fillStyle = 'rgba(255,255,255,.95)';
-    ctx.fillText(p.name, p.x, p.y + p.r + 9);
+    // Head: skin-tone circle with a dark hair cap on top.
+    ctx.fillStyle = '#f2c89b';
+    ctx.beginPath(); ctx.arc(p.x, p.y - 15, 7, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#3b2f2f';
+    ctx.beginPath(); ctx.arc(p.x, p.y - 17, 7, Math.PI, 0); ctx.fill();
+    // Name under the figure, with a dark outline so it stays readable
+    // even when another player stands close behind.
+    ctx.font = 'bold 10px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.65)';
+    ctx.strokeText(p.name, p.x, p.y + 30);
+    ctx.fillStyle = 'rgba(255,255,255,.95)';
+    ctx.fillText(p.name, p.x, p.y + 30);
     // Ball carrier: a bright "9 BIMA" label above the player with the ball.
     if (state === 'playing' && dist(p, ball) < 34) {
       var lbl = p.num + ' ' + p.name;
       ctx.font = 'bold 11px Arial';
       var lw = ctx.measureText(lbl).width + 12;
-      var lx = clamp(p.x - lw / 2, 4, W - lw - 4), ly = p.y - p.r - 24;
+      var lx = clamp(p.x - lw / 2, 4, W - lw - 4), ly = p.y - p.r - 26;
       ctx.fillStyle = 'rgba(0,0,0,.7)';
       ctx.fillRect(lx, ly, lw, 16);
       ctx.strokeStyle = '#facc15'; ctx.lineWidth = 1.5; ctx.strokeRect(lx, ly, lw, 16);
@@ -684,17 +728,19 @@
     ctx.beginPath(); ctx.arc(ball.x - 2, ball.y - 2, 3, 0, Math.PI * 2); ctx.fill();
     ctx.beginPath(); ctx.arc(ball.x + 4, ball.y + 3, 2, 0, Math.PI * 2); ctx.fill();
     // Stamina bar under the active player (drains while sprinting).
+    // Sits below the name label of the taller humanoid figure.
     if (state === 'playing' && (sprinting || stamina < 100)) {
-      var sw = 44, sx = active.x - sw / 2, sy = active.y + active.r + 18;
+      var sw = 44, sx = active.x - sw / 2, sy = active.y + active.r + 24;
       ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(sx - 1, sy - 1, sw + 2, 7);
       ctx.fillStyle = stamina > 40 ? '#4ade80' : (stamina > 15 ? '#facc15' : '#ef4444');
       ctx.fillRect(sx, sy, sw * (stamina / 100), 5);
       ctx.fillStyle = '#fff'; ctx.font = 'bold 8px Arial'; ctx.textAlign = 'center';
       ctx.fillText('⚡ STAMINA', active.x, sy + 15);
     }
-    // Shot-power bar while Space is held (above the active player).
+    // Shot-power bar while Space is held (above the active player, clear
+    // of the head and the ball-carrier label).
     if (charging && state === 'playing') {
-      var bw = 56, bx = active.x - bw / 2, by = active.y - active.r - 22;
+      var bw = 56, bx = active.x - bw / 2, by = active.y - active.r - 36;
       ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(bx - 2, by - 2, bw + 4, 12);
       ctx.fillStyle = charge < 0.5 ? '#facc15' : (charge < 0.85 ? '#fb923c' : '#ef4444');
       ctx.fillRect(bx, by, bw * charge, 8);
