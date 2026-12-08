@@ -63,6 +63,25 @@
   var ballTrail = []; // recent ball positions for a motion trail
   var passLine = null; // {x1,y1,x2,y2,t} short pass indicator
   var crowdT = 0; // crowd animation clock
+  var crowdWin = false; // full-time: player's team won — crowd keeps cheering
+  // Stands: the pitch is inset 34px top/bottom so real spectator stands fit
+  // above and below it. Each spectator is a tiny person (head + coloured
+  // shirt + arms) in 2 rows per stand — ~184 figures total.
+  var STAND_H = 34;
+  var CROWD_SHIRTS = ['#ef4444', '#3b82f6', '#facc15', '#22c55e', '#f472b6', '#fff', '#fb923c', '#a78bfa', '#f97316', '#06b6d4'];
+  var CROWD_SKINS = ['#f2c89b', '#e8b88a', '#c68e5e', '#8d5a3b', '#f5d0a9'];
+  var crowd = [];
+  (function buildCrowd() {
+    var rows = [14, 27, H - 27, H - 14];
+    for (var ri = 0; ri < rows.length; ri++) {
+      for (var x = 26; x <= W - 26; x += 20) {
+        crowd.push({ x: x + (Math.random() * 4 - 2), baseY: rows[ri],
+          color: CROWD_SHIRTS[Math.floor(Math.random() * CROWD_SHIRTS.length)],
+          skin: CROWD_SKINS[Math.floor(Math.random() * CROWD_SKINS.length)],
+          phase: Math.random() * Math.PI * 2 });
+      }
+    }
+  })();
   var CONFETTI_COLORS = ['#facc15', '#ef4444', '#3b82f6', '#22c55e', '#f472b6', '#fff'];
   function spawnConfetti(x, y) {
     for (var i = 0; i < 130; i++) {
@@ -421,7 +440,7 @@
     // --- Move players, keep on pitch, separate them ---
     allPlayers.forEach(function (p) {
       p.x = clamp(p.x + p.vx, 24, W - 24);
-      p.y = clamp(p.y + p.vy, 24, H - 24);
+      p.y = clamp(p.y + p.vy, STAND_H + 6, H - STAND_H - 6);
     });
     for (var i = 0; i < allPlayers.length; i++) {
       for (var j = i + 1; j < allPlayers.length; j++) {
@@ -443,9 +462,9 @@
     if (Math.abs(ball.vx) < 0.05) ball.vx = 0;
     if (Math.abs(ball.vy) < 0.05) ball.vy = 0;
 
-    // Top / bottom walls bounce.
-    if (ball.y < ball.r + 14) { ball.y = ball.r + 14; ball.vy = Math.abs(ball.vy) * 0.7; }
-    if (ball.y > H - ball.r - 14) { ball.y = H - ball.r - 14; ball.vy = -Math.abs(ball.vy) * 0.7; }
+    // Top / bottom walls bounce (pitch edges sit just inside the stands).
+    if (ball.y < ball.r + STAND_H) { ball.y = ball.r + STAND_H; ball.vy = Math.abs(ball.vy) * 0.7; }
+    if (ball.y > H - ball.r - STAND_H) { ball.y = H - ball.r - STAND_H; ball.vy = -Math.abs(ball.vy) * 0.7; }
 
     // Goal detection (ball fully past the line inside the mouth).
     if (ball.x < 14 && ball.y > GOAL_TOP && ball.y < GOAL_BOT) { onGoal('blue'); return; }
@@ -510,6 +529,8 @@
     state = 'fulltime';
     updateHUD();
     whistle();
+    // The crowd keeps cheering at full-time if the player's team won.
+    crowdWin = score.red > score.blue;
     setTicker('📺 Full-time: ' + playerName + ' ' + score.red + ' – ' + score.blue + ' ' + oppName + '. What a match!');
     // Record the result for the tournament bracket screen.
     if (mode === 'tournament' && tourney) {
@@ -560,15 +581,59 @@
   }
 
   // ---------- Draw ----------
+  // Spectator stands: tiny people in 2 rows above and below the pitch.
+  // They bob gently all match, and jump with arms up when cheering —
+  // after a goal (cheerT) or at full-time when the player's team wins.
+  function drawCrowd() {
+    var cheering = cheerT > 0 || (state === 'fulltime' && crowdWin);
+    for (var i = 0; i < crowd.length; i++) {
+      var s = crowd[i];
+      var bob = cheering
+        ? Math.abs(Math.sin(crowdT * 9 + s.phase)) * 7
+        : Math.sin(crowdT * 2.2 + s.phase) * 1.5;
+      var y = s.baseY - bob;
+      // Shirt (body).
+      ctx.fillStyle = s.color;
+      ctx.fillRect(s.x - 3, y - 2, 6, 7);
+      // Arms: up in the air while cheering, down at the sides otherwise.
+      ctx.strokeStyle = s.color; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+      ctx.beginPath();
+      if (cheering) {
+        ctx.moveTo(s.x - 3, y - 1); ctx.lineTo(s.x - 6, y - 8);
+        ctx.moveTo(s.x + 3, y - 1); ctx.lineTo(s.x + 6, y - 8);
+      } else {
+        ctx.moveTo(s.x - 3, y - 1); ctx.lineTo(s.x - 4.5, y + 3);
+        ctx.moveTo(s.x + 3, y - 1); ctx.lineTo(s.x + 4.5, y + 3);
+      }
+      ctx.stroke();
+      // Head with a dark hair cap.
+      ctx.fillStyle = s.skin;
+      ctx.beginPath(); ctx.arc(s.x, y - 5, 2.8, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#3b2f2f';
+      ctx.beginPath(); ctx.arc(s.x, y - 6, 2.8, Math.PI, 0); ctx.fill();
+    }
+  }
+
   function drawPitch() {
-    // Mow stripes.
+    // Stands: dark bands above and below the pitch, with a lighter second
+    // row and a pale barrier rail where the stands meet the pitch.
+    ctx.fillStyle = '#16213d';
+    ctx.fillRect(0, 0, W, STAND_H);
+    ctx.fillRect(0, H - STAND_H, W, STAND_H);
+    ctx.fillStyle = '#1d2c4e';
+    ctx.fillRect(0, 17, W, 17);
+    ctx.fillRect(0, H - STAND_H, W, 17);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillRect(0, STAND_H - 2, W, 2);
+    ctx.fillRect(0, H - STAND_H, W, 2);
+    // Mow stripes (pitch area only, between the stands).
     for (var i = 0; i < 10; i++) {
       ctx.fillStyle = i % 2 ? '#1f9d43' : '#24b24d';
-      ctx.fillRect(i * 96, 0, 96, H);
+      ctx.fillRect(i * 96, STAND_H, 96, H - STAND_H * 2);
     }
     ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 3;
-    ctx.strokeRect(14, 14, W - 28, H - 28);
-    ctx.beginPath(); ctx.moveTo(W / 2, 14); ctx.lineTo(W / 2, H - 14); ctx.stroke();
+    ctx.strokeRect(14, STAND_H, W - 28, H - STAND_H * 2);
+    ctx.beginPath(); ctx.moveTo(W / 2, STAND_H); ctx.lineTo(W / 2, H - STAND_H); ctx.stroke();
     ctx.beginPath(); ctx.arc(W / 2, H / 2, 80, 0, Math.PI * 2); ctx.stroke();
     ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(W / 2, H / 2, 5, 0, Math.PI * 2); ctx.fill();
     // Penalty boxes.
@@ -584,15 +649,8 @@
     ctx.strokeStyle = '#fff'; ctx.lineWidth = 3;
     ctx.strokeRect(0, GOAL_TOP, 14, GOAL_BOT - GOAL_TOP);
     ctx.strokeRect(W - 14, GOAL_TOP, 14, GOAL_BOT - GOAL_TOP);
-    // Animated crowd strips along the top and bottom edges.
-    var crowdColors = ['#facc15', '#f472b6', '#93c5fd', '#fff', '#fb923c', '#4ade80'];
-    for (var ci = 0; ci < 48; ci++) {
-      var cx = 22 + ci * 20;
-      var bob = Math.sin(crowdT * 3 + ci * 1.7) * 1.6;
-      ctx.fillStyle = crowdColors[ci % crowdColors.length];
-      ctx.beginPath(); ctx.arc(cx, 7 + bob, 3, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(cx, H - 7 - bob, 3, 0, Math.PI * 2); ctx.fill();
-    }
+    // The crowd, on top of the stands.
+    drawCrowd();
   }
 
   // Humanoid player: skin-tone head with hair, team-colour shirt with the
@@ -748,8 +806,8 @@
       ctx.fillStyle = '#fff'; ctx.font = 'bold 10px Arial'; ctx.textAlign = 'center';
       ctx.fillText('POWER', active.x, by - 5);
     }
-    // Mini-map (bottom-right): whole pitch, all players + ball.
-    var mx = W - 168, my = H - 102, mw = 150, mh = 84;
+    // Mini-map (bottom-right, above the bottom stand): whole pitch, all players + ball.
+    var mx = W - 168, my = H - STAND_H - 92, mw = 150, mh = 84;
     ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(mx - 4, my - 4, mw + 8, mh + 8);
     ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 1.5; ctx.strokeRect(mx - 4, my - 4, mw + 8, mh + 8);
     ctx.strokeStyle = 'rgba(255,255,255,.5)';
@@ -812,7 +870,7 @@
     stats = { shotsRed: 0, shotsBlue: 0, fastestGoal: null, fastestGoalTeam: '',
       possRed: 0, possBlue: 0, passesRed: 0, passesBlue: 0, passDoneRed: 0, passDoneBlue: 0,
       sotRed: 0, sotBlue: 0, lastShot: null, passPending: null };
-    confetti = []; charging = false; charge = 0; cheerT = 0;
+    confetti = []; charging = false; charge = 0; cheerT = 0; crowdWin = false;
     stamina = 100; sprinting = false; momentum = 0; shotSpeedText = ''; shotSpeedT = 0;
     setTicker('📺 Kick-off! ' + playerName + ' vs ' + oppName +
       (mode === 'tournament' ? ' — ' + TOURNEY_ROUNDS[tourney.round].name + ' — good luck!' : ' — good luck!'));
